@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../components/button.dart';
+import '../components/card.dart';
 import '../database/app_database.dart';
 import '../models/item.dart';
 import '../widgets/item_card.dart';
+import '../widgets/mikke_scaffold.dart';
 import 'add_item_screen.dart';
 import 'item_detail_screen.dart';
 
@@ -60,45 +63,54 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
   @override
   Widget build(BuildContext context) {
     final hasResults = _items.isNotEmpty;
-    return Scaffold(
+    return MikkeScaffold(
+      currentTab: MikkeTab.home,
       appBar: AppBar(title: Text('「${widget.query}」の検索結果')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           if (hasResults) ...[
-            Row(
-              children: [
-                Expanded(child: Text('${_items.length}件見つかりました')),
-                DropdownButton<String>(
-                  value: _sort,
-                  items: const [
-                    DropdownMenuItem(value: 'created_desc', child: Text('登録日順')),
-                    DropdownMenuItem(value: 'updated_desc', child: Text('更新日順')),
-                    DropdownMenuItem(value: 'name_asc', child: Text('名前順')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) _sortItems(value);
-                  },
-                ),
-              ],
+            ShadCard(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  Expanded(child: Text('${_items.length}件見つかりました', style: Theme.of(context).textTheme.bodyMedium)),
+                  DropdownButton<String>(
+                    value: _sort,
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(value: 'created_desc', child: Text('登録日順')),
+                      DropdownMenuItem(value: 'updated_desc', child: Text('更新日順')),
+                      DropdownMenuItem(value: 'name_asc', child: Text('名前順')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) _sortItems(value);
+                    },
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
             for (final item in _items) ItemCard(item: item, onTap: () => _open(item)),
           ] else ...[
-            const SizedBox(height: 32),
-            const Icon(Icons.search_off_outlined, size: 64, color: Color(0xFF607068)),
-            const SizedBox(height: 16),
-            Text('見つかりませんでした', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AddItemScreen())),
-              icon: const Icon(Icons.add),
-              label: const Text('新規登録する'),
+            ShadCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('見つかりませんでした', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  Text('この名前で新しく登録できます。', style: Theme.of(context).textTheme.bodyMedium),
+                  const SizedBox(height: 16),
+                  ShadButton(
+                    label: '新しく登録する',
+                    icon: Icons.add,
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddItemScreen(initialName: widget.query))),
+                  ),
+                ],
+              ),
             ),
             if (_similar.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              Text('似ている候補', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
+              const SizedBox(height: 18),
+              const ShadSectionTitle(title: '似ている候補'),
               for (final item in _similar) ItemCard(item: item, onTap: () => _open(item)),
             ],
           ],

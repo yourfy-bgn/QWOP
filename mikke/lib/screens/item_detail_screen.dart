@@ -2,10 +2,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../components/button.dart';
+import '../components/card.dart';
+import '../components/dialog.dart';
 import '../database/app_database.dart';
 import '../models/item.dart';
 import '../utils/date_format.dart';
+import '../widgets/mikke_scaffold.dart';
 import 'edit_item_screen.dart';
+import 'item_list_screen.dart';
 
 class ItemDetailScreen extends StatefulWidget {
   const ItemDetailScreen({super.key, required this.itemId});
@@ -38,11 +43,55 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('見つかった記録を更新しました')));
   }
 
-  Future<void> _markNotFound() async {
+  Future<void> _showNotFoundOptions(Item item) async {
+    final action = await showModalBottomSheet<_NotFoundAction>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('ここにはなかった', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Text('次にどう記録しますか？', style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 12),
+                ShadCard(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  onTap: () => Navigator.of(context).pop(_NotFoundAction.editLocation),
+                  child: const _SheetOption(title: '別の場所を探す', subtitle: '編集画面で場所を更新します'),
+                ),
+                ShadCard(
+                  onTap: () => Navigator.of(context).pop(_NotFoundAction.markUnknown),
+                  child: const _SheetOption(title: '場所不明にしておく', subtitle: 'この場所にはない可能性として表示します'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (!mounted || action == null) return;
+    switch (action) {
+      case _NotFoundAction.editLocation:
+        await _edit(item);
+        break;
+      case _NotFoundAction.markUnknown:
+        await _markLocationUnknown();
+        break;
+    }
+  }
+
+  Future<void> _markLocationUnknown() async {
     await AppDatabase.instance.markNotFound(widget.itemId);
     await _load();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ここにはなかった記録を残しました')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('場所不明として記録しました')));
   }
 
   Future<void> _edit(Item item) async {
@@ -50,33 +99,120 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     if (changed == true) _load();
   }
 
+  Future<void> _confirmDelete(Item item) async {
+    final shouldDelete = await showShadConfirmDialog(
+      context: context,
+      title: '削除しますか？',
+      message: '「${item.name}」を削除します。この操作は取り消せません。',
+      confirmLabel: '削除',
+      destructive: true,
+    );
+
+    if (!shouldDelete || item.id == null) return;
+    await AppDatabase.instance.deleteItem(item.id!);
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const ItemListScreen()),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = _item;
-    return Scaffold(
+    return MikkeScaffold(
+      currentTab: MikkeTab.list,
       appBar: AppBar(title: const Text('詳細')),
       body: item == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
-                _ImageSection(item: item),
-                const SizedBox(height: 20),
-                Text(item.name, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+                ShadCard(padding: EdgeInsets.zero, child: _ImageSection(item: item)),
                 const SizedBox(height: 16),
-                _InfoRow(icon: Icons.place_outlined, label: '場所', value: item.location.isEmpty ? '写真を確認' : item.location),
-                _InfoRow(icon: Icons.notes_outlined, label: 'メモ', value: item.memo.isEmpty ? '未入力' : item.memo),
-                _InfoRow(icon: Icons.update, label: '最終更新日', value: formatDate(item.updatedAt)),
-                if (item.confirmedAt != null) _InfoRow(icon: Icons.check_circle_outline, label: '確認日', value: formatDate(item.confirmedAt!)),
-                if (item.notFoundFlag) const Padding(padding: EdgeInsets.only(top: 8), child: Chip(label: Text('ここにはなかった'))),
-                const SizedBox(height: 24),
-                FilledButton.icon(onPressed: _markFound, icon: const Icon(Icons.check), label: const Text('見つかった')),
+                ShadCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(item.name, style: Theme.of(context).textTheme.titleLarge),
+                      const SizedBox(height: 14),
+                      if (item.notFoundFlag) ...[
+                        const _WarningBanner(),
+                        const SizedBox(height: 12),
+                      ],
+                      _InfoLine(label: '場所', value: item.location.isEmpty ? '写真を確認' : item.location),
+                      _InfoLine(label: 'メモ', value: item.memo.isEmpty ? '未入力' : item.memo),
+                      _InfoLine(label: '最終更新日', value: formatDate(item.updatedAt)),
+                      if (item.confirmedAt != null) _InfoLine(label: '最後に見つけた日', value: formatDate(item.confirmedAt!)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ShadButton(label: '見つかった', icon: Icons.check, onPressed: _markFound),
                 const SizedBox(height: 10),
-                OutlinedButton.icon(onPressed: _markNotFound, icon: const Icon(Icons.report_gmailerrorred_outlined), label: const Text('ここにはなかった')),
+                ShadButton(
+                  label: 'ここにはなかった',
+                  icon: Icons.report_gmailerrorred_outlined,
+                  variant: ShadButtonVariant.secondary,
+                  onPressed: () => _showNotFoundOptions(item),
+                ),
                 const SizedBox(height: 10),
-                OutlinedButton.icon(onPressed: () => _edit(item), icon: const Icon(Icons.edit_outlined), label: const Text('編集')),
+                ShadButton(
+                  label: '編集',
+                  icon: Icons.edit_outlined,
+                  variant: ShadButtonVariant.secondary,
+                  onPressed: () => _edit(item),
+                ),
+                const SizedBox(height: 10),
+                ShadButton(
+                  label: '削除',
+                  icon: Icons.delete_outline,
+                  variant: ShadButtonVariant.destructive,
+                  onPressed: () => _confirmDelete(item),
+                ),
               ],
             ),
+    );
+  }
+}
+
+enum _NotFoundAction { editLocation, markUnknown }
+
+class _SheetOption extends StatelessWidget {
+  const _SheetOption({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+class _WarningBanner extends StatelessWidget {
+  const _WarningBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: const Text(
+        'この場所にはない可能性があります',
+        style: TextStyle(color: Color(0xFF92400E), fontSize: 12, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }
@@ -91,40 +227,35 @@ class _ImageSection extends StatelessWidget {
     final paths = [item.locationImagePath, item.itemImagePath].whereType<String>().toList();
     if (paths.isEmpty) {
       return Container(
-        height: 220,
-        decoration: BoxDecoration(color: const Color(0xFFE8EEE9), borderRadius: BorderRadius.circular(8)),
-        child: const Icon(Icons.inventory_2_outlined, size: 64, color: Color(0xFF6D7A72)),
+        height: 240,
+        color: const Color(0xFFF5F5F5),
+        child: const Icon(Icons.inventory_2_outlined, size: 56, color: Color(0xFF737373)),
       );
     }
-    return Column(
-      children: paths.map((path) {
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.file(File(path), height: 220, width: double.infinity, fit: BoxFit.cover),
-          ),
-        );
-      }).toList(),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.file(File(paths.first), height: 240, width: double.infinity, fit: BoxFit.cover),
     );
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.icon, required this.label, required this.value});
+class _InfoLine extends StatelessWidget {
+  const _InfoLine({required this.label, required this.value});
 
-  final IconData icon;
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: Icon(icon),
-        title: Text(label),
-        subtitle: Text(value),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 4),
+          Text(value, style: Theme.of(context).textTheme.bodyMedium),
+        ],
       ),
     );
   }

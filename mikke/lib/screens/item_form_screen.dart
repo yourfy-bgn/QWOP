@@ -3,16 +3,27 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../components/button.dart';
+import '../components/card.dart';
+import '../components/input.dart';
 import '../database/app_database.dart';
 import '../models/category.dart';
 import '../models/item.dart';
 import '../utils/image_storage.dart';
+import '../widgets/mikke_scaffold.dart';
 
 class ItemFormScreen extends StatefulWidget {
-  const ItemFormScreen({super.key, required this.title, required this.onSaved, this.item});
+  const ItemFormScreen({
+    super.key,
+    required this.title,
+    required this.onSaved,
+    this.item,
+    this.initialName,
+  });
 
   final String title;
   final Item? item;
+  final String? initialName;
   final ValueChanged<Item> onSaved;
 
   @override
@@ -45,6 +56,8 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       _categoryId = item.categoryId;
       _itemImagePath = item.itemImagePath;
       _locationImagePath = item.locationImagePath;
+    } else if (widget.initialName?.trim().isNotEmpty ?? false) {
+      _nameController.text = widget.initialName!.trim();
     }
     _loadCategories();
   }
@@ -89,7 +102,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     setState(() => _saving = true);
     final now = DateTime.now();
     final original = widget.item;
-    final item = Item(
+    var item = Item(
       id: original?.id,
       name: _nameController.text.trim(),
       location: _locationController.text.trim(),
@@ -108,7 +121,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       await AppDatabase.instance.updateItem(item);
     } else {
       final id = await AppDatabase.instance.insertItem(item);
-      item.copyWith(id: id);
+      item = item.copyWith(id: id);
     }
     if (!mounted) return;
     setState(() => _saving = false);
@@ -117,55 +130,77 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return MikkeScaffold(
+      currentTab: MikkeTab.list,
       appBar: AppBar(title: Text(widget.title)),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            TextFormField(
-              controller: _nameController,
-              decoration: const InputDecoration(labelText: '名前 *', prefixIcon: Icon(Icons.sell_outlined)),
-              validator: (value) => value == null || value.trim().isEmpty ? '名前を入力してください' : null,
+            ShadCard(
+              child: Column(
+                children: [
+                  ShadInput(
+                    controller: _nameController,
+                    label: '名前 *',
+                    placeholder: '例：体温計',
+                    prefixIcon: Icons.sell_outlined,
+                    validator: (value) => value == null || value.trim().isEmpty ? '名前を入力してください' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  ShadInput(
+                    controller: _locationController,
+                    label: '場所',
+                    placeholder: '例：リビングの引き出し',
+                    prefixIcon: Icons.place_outlined,
+                  ),
+                  const SizedBox(height: 12),
+                  ShadInput(
+                    controller: _memoController,
+                    label: 'メモ',
+                    placeholder: '探す時の手がかり',
+                    prefixIcon: Icons.notes_outlined,
+                    minLines: 3,
+                    maxLines: 5,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int?>(
+                    initialValue: _categoryId,
+                    decoration: const InputDecoration(labelText: 'カテゴリ', prefixIcon: Icon(Icons.category_outlined)),
+                    items: [
+                      const DropdownMenuItem<int?>(value: null, child: Text('未選択')),
+                      ..._categories.map((category) => DropdownMenuItem<int?>(value: category.id, child: Text(category.name))),
+                    ],
+                    onChanged: (value) => setState(() => _categoryId = value),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _locationController,
-              decoration: const InputDecoration(labelText: '場所', prefixIcon: Icon(Icons.place_outlined)),
+            const SizedBox(height: 16),
+            ShadCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('写真', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  Text('最大2枚まで。置き場所の写真を優先すると見つけやすくなります。', style: Theme.of(context).textTheme.bodySmall),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(child: _ImagePickerTile(label: '物', path: _itemImagePath, onTap: () => _pickImage(false), onClear: () => setState(() => _itemImagePath = null))),
+                      const SizedBox(width: 10),
+                      Expanded(child: _ImagePickerTile(label: '置き場所', path: _locationImagePath, onTap: () => _pickImage(true), onClear: () => setState(() => _locationImagePath = null))),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _memoController,
-              minLines: 3,
-              maxLines: 5,
-              decoration: const InputDecoration(labelText: 'メモ', prefixIcon: Icon(Icons.notes_outlined)),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<int?>(
-              initialValue: _categoryId,
-              decoration: const InputDecoration(labelText: 'カテゴリ', prefixIcon: Icon(Icons.category_outlined)),
-              items: [
-                const DropdownMenuItem<int?>(value: null, child: Text('未選択')),
-                ..._categories.map((category) => DropdownMenuItem<int?>(value: category.id, child: Text(category.name))),
-              ],
-              onChanged: (value) => setState(() => _categoryId = value),
-            ),
-            const SizedBox(height: 20),
-            Text('写真（最大2枚）', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(child: _ImagePickerTile(label: '物', path: _itemImagePath, onTap: () => _pickImage(false), onClear: () => setState(() => _itemImagePath = null))),
-                const SizedBox(width: 10),
-                Expanded(child: _ImagePickerTile(label: '置き場所', path: _locationImagePath, onTap: () => _pickImage(true), onClear: () => setState(() => _locationImagePath = null))),
-              ],
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
+            const SizedBox(height: 18),
+            ShadButton(
+              label: _isEdit ? '保存' : '登録する',
+              icon: _saving ? null : Icons.check,
               onPressed: _saving ? null : _save,
-              icon: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.check),
-              label: Text(_isEdit ? '保存' : '登録する'),
             ),
           ],
         ),
@@ -185,20 +220,28 @@ class _ImagePickerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       onTap: onTap,
       child: Container(
         height: 136,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFAFAFA),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE5E5E5)),
+        ),
         child: Stack(
           children: [
             Positioned.fill(
               child: path == null
                   ? Column(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      children: [const Icon(Icons.add_a_photo_outlined), const SizedBox(height: 8), Text(label)],
+                      children: [
+                        const Icon(Icons.add_a_photo_outlined, size: 20, color: Color(0xFF737373)),
+                        const SizedBox(height: 8),
+                        Text(label, style: Theme.of(context).textTheme.bodyMedium),
+                      ],
                     )
-                  : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(path!), fit: BoxFit.cover)),
+                  : ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(path!), fit: BoxFit.cover)),
             ),
             if (path != null)
               Positioned(

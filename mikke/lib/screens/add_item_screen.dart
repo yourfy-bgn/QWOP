@@ -4,21 +4,19 @@ import 'item_form_screen.dart';
 import 'item_list_screen.dart';
 
 class AddItemScreen extends StatelessWidget {
-  const AddItemScreen({super.key});
+  const AddItemScreen({super.key, this.initialName});
+
+  final String? initialName;
 
   @override
   Widget build(BuildContext context) {
     return ItemFormScreen(
       title: '登録',
+      initialName: initialName,
       onSaved: (item) {
-        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ItemListScreen()));
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${item.name}を登録しました'),
-            action: SnackBarAction(
-              label: '続けて登録',
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AddItemScreen())),
-            ),
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => ItemListScreen(registeredItemName: item.name),
           ),
         );
       },

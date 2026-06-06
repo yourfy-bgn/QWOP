@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../components/button.dart';
+import '../components/card.dart';
+import '../components/input.dart';
 import '../database/app_database.dart';
 import '../models/item.dart';
 import '../widgets/item_card.dart';
+import '../widgets/mikke_scaffold.dart';
 import 'add_item_screen.dart';
 import 'item_detail_screen.dart';
 import 'item_list_screen.dart';
@@ -37,7 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadHome() async {
     final db = AppDatabase.instance;
     final frequent = await db.getFrequentItems();
-    final recent = await db.getRecentItems(limit: 5);
+    final recent = await db.getRecentItems(limit: 3);
     if (!mounted) return;
     setState(() {
       _frequent = frequent;
@@ -82,13 +86,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return MikkeScaffold(
+      currentTab: MikkeTab.home,
       appBar: AppBar(
-        title: const Text('みっけ！', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: const Text('みっけ！'),
         actions: [
           IconButton(
             tooltip: '一覧',
-            icon: const Icon(Icons.list_alt),
+            icon: const Icon(Icons.list_alt_outlined),
             onPressed: () async {
               await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ItemListScreen()));
               _loadHome();
@@ -105,53 +110,74 @@ class _HomeScreenState extends State<HomeScreen> {
       body: RefreshIndicator(
         onRefresh: _loadHome,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 104),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    textInputAction: TextInputAction.search,
-                    decoration: const InputDecoration(hintText: '物の名前を入力', prefixIcon: Icon(Icons.search)),
-                    onChanged: _onQueryChanged,
-                    onSubmitted: (_) => _runSearch(),
+            ShadCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('何を探しますか？', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ShadInput(
+                          controller: _searchController,
+                          textInputAction: TextInputAction.search,
+                          placeholder: '物の名前を入力',
+                          prefixIcon: Icons.search,
+                          onChanged: _onQueryChanged,
+                          onSubmitted: (_) => _runSearch(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ShadIconButton(
+                        icon: Icons.arrow_forward,
+                        tooltip: '検索',
+                        onPressed: _runSearch,
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(onPressed: _runSearch, icon: const Icon(Icons.arrow_forward)),
-              ],
+                ],
+              ),
             ),
             if (_suggestions.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Card(
+              const SizedBox(height: 12),
+              ShadCard(
+                padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Column(
                   children: _suggestions.map((item) {
                     return ListTile(
                       dense: true,
-                      leading: const Icon(Icons.search),
-                      title: Text(item.name),
-                      subtitle: Text(item.location.isEmpty ? '写真を確認' : item.location),
+                      title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(item.location.isEmpty ? '写真を確認' : item.location, maxLines: 1, overflow: TextOverflow.ellipsis),
                       onTap: () => _openFromSearch(item),
                     );
                   }).toList(),
                 ),
               ),
             ],
-            const SizedBox(height: 24),
-            _SectionHeader(title: 'よく探すもの', onSeeAll: null),
-            if (_frequent.isEmpty) const _EmptyLine(text: '検索すると、よく探すものがここに出ます。'),
-            for (final item in _frequent) ItemCard(item: item, onTap: () => _openFromSearch(item)),
             const SizedBox(height: 18),
-            _SectionHeader(
+            const ShadSectionTitle(title: 'よく探すもの'),
+            if (_frequent.isEmpty) const _EmptyCard(text: '検索すると、よく探すものがここに出ます。'),
+            for (final item in _frequent) ItemCard(item: item, onTap: () => _openFromSearch(item)),
+            const SizedBox(height: 8),
+            ShadSectionTitle(
               title: '最近追加したもの',
-              onSeeAll: () async {
-                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ItemListScreen()));
-                _loadHome();
-              },
+              action: TextButton(
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ItemListScreen()));
+                  _loadHome();
+                },
+                child: const Text('すべて'),
+              ),
             ),
-            if (_recent.isEmpty) const _EmptyLine(text: '右下の＋から最初の物を登録できます。'),
-            for (final item in _recent) ItemCard(item: item, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ItemDetailScreen(itemId: item.id!)))),
+            if (_recent.isEmpty) const _EmptyCard(text: '右下の＋から最初の物を登録できます。'),
+            for (final item in _recent)
+              ItemCard(
+                item: item,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ItemDetailScreen(itemId: item.id!))),
+              ),
           ],
         ),
       ),
@@ -159,33 +185,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.onSeeAll});
-
-  final String title;
-  final VoidCallback? onSeeAll;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
-        if (onSeeAll != null) TextButton(onPressed: onSeeAll, child: const Text('すべて')),
-      ],
-    );
-  }
-}
-
-class _EmptyLine extends StatelessWidget {
-  const _EmptyLine({required this.text});
+class _EmptyCard extends StatelessWidget {
+  const _EmptyCard({required this.text});
 
   final String text;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: const Color(0xFF607068))),
+    return ShadCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
     );
   }
 }

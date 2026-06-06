@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/category.dart';
 import '../models/item.dart';
+import '../utils/search_normalizer.dart';
 
 class AppDatabase {
   AppDatabase._();
@@ -87,6 +88,11 @@ class AppDatabase {
     await db.update('items', item.toMap()..remove('id'), where: 'id = ?', whereArgs: [item.id]);
   }
 
+  Future<void> deleteItem(int id) async {
+    final db = await database;
+    await db.delete('items', where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<Item?> getItem(int id) async {
     final db = await database;
     final rows = await db.query('items', where: 'id = ?', whereArgs: [id], limit: 1);
@@ -118,20 +124,33 @@ class AppDatabase {
   }
 
   Future<List<Item>> searchItems(String query, {int? limit}) async {
-    final db = await database;
-    final like = '%${query.trim()}%';
-    final rows = await db.query(
-      'items',
-      where: 'name LIKE ? OR location LIKE ? OR memo LIKE ?',
-      whereArgs: [like, like, like],
-      orderBy: 'updated_at DESC',
-      limit: limit,
-    );
-    return rows.map(Item.fromMap).toList();
+    final normalizedQuery = normalizeSearchText(query);
+    if (normalizedQuery.isEmpty) return [];
+
+    final items = await getAllItems(orderBy: 'updated_at DESC');
+    final matches = <_RankedItem>[];
+    for (final item in items) {
+      final normalizedName = normalizeSearchText(item.name);
+      final normalizedLocation = normalizeSearchText(item.location);
+      final rank = _searchRank(normalizedQuery, normalizedName, normalizedLocation);
+      if (rank != null) {
+        matches.add(_RankedItem(item, rank));
+      }
+    }
+
+    matches.sort((a, b) {
+      final rankCompare = a.rank.compareTo(b.rank);
+      if (rankCompare != 0) return rankCompare;
+      return b.item.updatedAt.compareTo(a.item.updatedAt);
+    });
+
+    final results = matches.map((match) => match.item).toList();
+    if (limit == null || results.length <= limit) return results;
+    return results.take(limit).toList();
   }
 
   Future<List<Item>> similarItems(String query) async {
-    final trimmed = query.trim();
+    final trimmed = normalizeSearchText(query);
     if (trimmed.isEmpty) return getRecentItems(limit: 5);
     final first = trimmed.characters.first;
     return searchItems(first, limit: 5);
@@ -165,4 +184,19 @@ class AppDatabase {
       whereArgs: [id],
     );
   }
+}
+
+int? _searchRank(String query, String name, String location) {
+  if (name == query) return 0;
+  if (name.contains(query)) return 1;
+  if (location == query) return 2;
+  if (location.contains(query)) return 3;
+  return null;
+}
+
+class _RankedItem {
+  const _RankedItem(this.item, this.rank);
+
+  final Item item;
+  final int rank;
 }

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../components/card.dart';
+import '../components/input.dart';
 import '../database/app_database.dart';
 import '../models/category.dart';
+import '../widgets/mikke_scaffold.dart';
 
 class CategoryManageScreen extends StatefulWidget {
   const CategoryManageScreen({super.key});
@@ -53,26 +56,30 @@ class _CategoryManageScreenState extends State<CategoryManageScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return MikkeScaffold(
+      currentTab: MikkeTab.settings,
       appBar: AppBar(title: const Text('カテゴリ管理')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _controller,
-                  decoration: const InputDecoration(hintText: 'カテゴリ名'),
-                  onSubmitted: (_) => _add(),
+          ShadCard(
+            child: Row(
+              children: [
+                Expanded(
+                  child: ShadInput(
+                    controller: _controller,
+                    placeholder: 'カテゴリ名',
+                    onSubmitted: (_) => _add(),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(onPressed: _add, icon: const Icon(Icons.add)),
-            ],
+                const SizedBox(width: 8),
+                IconButton.filled(onPressed: _add, icon: const Icon(Icons.add)),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
-          Card(
+          ShadCard(
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(
               children: _categories.map((category) {
                 return ListTile(
